@@ -11,7 +11,7 @@ from abc import ABC, abstractmethod
 from app.domain.exceptions import ValidationFailed
 from app.domain.pricing.quote import ServiceItem
 from app.domain.utils import money
-from app.models.enums import PricingType
+from app.domain.enums import PricingType
 
 
 class ServicePricingStrategy(ABC):
