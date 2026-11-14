@@ -19,6 +19,7 @@ from app.models import User
 from app.repositories.unit_of_work import AbstractUnitOfWork, SqlAlchemyUnitOfWork
 from app.services.auth_service import AuthService, ProfileService
 from app.services.bonus_service import BonusService
+from app.services.catalog_service import CatalogService
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -58,6 +59,12 @@ def get_profile_service(uow: AbstractUnitOfWork = Depends(get_uow)) -> ProfileSe
 
 def get_bonus_service(uow: AbstractUnitOfWork = Depends(get_uow)) -> BonusService:
     return BonusService(uow)
+
+
+def get_catalog_service(
+    uow: AbstractUnitOfWork = Depends(get_uow), clock: Clock = Depends(get_clock)
+) -> CatalogService:
+    return CatalogService(uow, clock)
 
 
 # ---- authentication ------------------------------------------------------
