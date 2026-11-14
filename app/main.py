@@ -7,6 +7,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
+from app.api.errors import register_exception_handlers
+from app.api.router import api_router
 from app.core.config import Settings, get_settings
 from app.core.database import Database
 
@@ -34,6 +36,9 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
 
     settings.upload_dir.mkdir(parents=True, exist_ok=True)
     app.mount("/static", StaticFiles(directory=settings.static_dir), name="static")
+
+    register_exception_handlers(app)
+    app.include_router(api_router)
 
     @app.get("/api/health", tags=["system"])
     def health() -> dict:

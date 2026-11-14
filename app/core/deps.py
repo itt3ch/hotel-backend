@@ -1,0 +1,88 @@
+"""Dependency-injection wiring (composition root) built on FastAPI ``Depends``.
+
+Routers ask for ready-made services; this module decides which concrete
+implementations (repositories, strategies, observers) are plugged in.
+GRASP Indirection / Low Coupling: routers never construct their collaborators.
+"""
+from __future__ import annotations
+
+from collections.abc import Iterator
+
+from fastapi import Depends, Request
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+
+from app.core.clock import Clock, SystemClock
+from app.core.config import Settings
+from app.core.security import PasswordHasher, TokenService
+from app.domain.exceptions import Forbidden, Unauthorized
+from app.models import User
+from app.repositories.unit_of_work import AbstractUnitOfWork, SqlAlchemyUnitOfWork
+from app.services.auth_service import AuthService, ProfileService
+from app.services.bonus_service import BonusService
+
+bearer_scheme = HTTPBearer(auto_error=False)
+
+
+def get_app_settings(request: Request) -> Settings:
+    return request.app.state.settings
+
+
+def get_clock() -> Clock:
+    return SystemClock()
+
+
+def get_uow(request: Request) -> Iterator[AbstractUnitOfWork]:
+    with SqlAlchemyUnitOfWork(request.app.state.database.session_factory) as uow:
+        yield uow
+
+
+def get_password_hasher(settings: Settings = Depends(get_app_settings)) -> PasswordHasher:
+    return PasswordHasher(settings.password_hash_iterations)
+
+
+def get_token_service(settings: Settings = Depends(get_app_settings)) -> TokenService:
+    return TokenService(settings.jwt_secret, settings.jwt_algorithm, settings.access_token_expire_minutes)
+
+
+def get_auth_service(
+    uow: AbstractUnitOfWork = Depends(get_uow),
+    hasher: PasswordHasher = Depends(get_password_hasher),
+    tokens: TokenService = Depends(get_token_service),
+) -> AuthService:
+    return AuthService(uow, hasher, tokens)
+
+
+def get_profile_service(uow: AbstractUnitOfWork = Depends(get_uow)) -> ProfileService:
+    return ProfileService(uow)
+
+
+def get_bonus_service(uow: AbstractUnitOfWork = Depends(get_uow)) -> BonusService:
+    return BonusService(uow)
+
+
+# ---- authentication ------------------------------------------------------
+def get_optional_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    auth: AuthService = Depends(get_auth_service),
+) -> User | None:
+    if credentials is None:
+        return None
+    return auth.user_from_token(credentials.credentials)
+
+
+def get_current_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    auth: AuthService = Depends(get_auth_service),
+) -> User:
+    if credentials is None:
+        raise Unauthorized("Потрібна авторизація")
+    user = auth.user_from_token(credentials.credentials)
+    if user is None:
+        raise Unauthorized("Недійсний або прострочений токен")
+    return user
+
+
+def require_admin(user: User = Depends(get_current_user)) -> User:
+    if not user.is_admin:
+        raise Forbidden("Доступ лише для адміністратора")
+    return user
