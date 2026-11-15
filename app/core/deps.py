@@ -19,7 +19,10 @@ from app.models import User
 from app.repositories.unit_of_work import AbstractUnitOfWork, SqlAlchemyUnitOfWork
 from app.services.auth_service import AuthService, ProfileService
 from app.services.bonus_service import BonusService
+from app.services.booking_facade import BookingFacade
 from app.services.catalog_service import CatalogService
+from app.services.observers import build_event_publisher
+from app.services.settings_service import SettingsService
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -65,6 +68,18 @@ def get_catalog_service(
     uow: AbstractUnitOfWork = Depends(get_uow), clock: Clock = Depends(get_clock)
 ) -> CatalogService:
     return CatalogService(uow, clock)
+
+
+def get_settings_service(uow: AbstractUnitOfWork = Depends(get_uow)) -> SettingsService:
+    return SettingsService(uow)
+
+
+def get_booking_facade(
+    uow: AbstractUnitOfWork = Depends(get_uow),
+    clock: Clock = Depends(get_clock),
+    settings: Settings = Depends(get_app_settings),
+) -> BookingFacade:
+    return BookingFacade(uow, build_event_publisher(uow), clock, check_in_hour=settings.check_in_hour)
 
 
 # ---- authentication ------------------------------------------------------
