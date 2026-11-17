@@ -17,12 +17,14 @@ from app.core.security import PasswordHasher, TokenService
 from app.domain.exceptions import Forbidden, Unauthorized
 from app.models import User
 from app.repositories.unit_of_work import AbstractUnitOfWork, SqlAlchemyUnitOfWork
+from app.services.admin_catalog_service import AdminCatalogService
 from app.services.auth_service import AuthService, ProfileService
 from app.services.bonus_service import BonusService
 from app.services.booking_facade import BookingFacade
 from app.services.catalog_service import CatalogService
 from app.services.observers import build_event_publisher
 from app.services.settings_service import SettingsService
+from app.services.storage import FileStorage, LocalFileStorage
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -68,6 +70,18 @@ def get_catalog_service(
     uow: AbstractUnitOfWork = Depends(get_uow), clock: Clock = Depends(get_clock)
 ) -> CatalogService:
     return CatalogService(uow, clock)
+
+
+def get_file_storage(settings: Settings = Depends(get_app_settings)) -> FileStorage:
+    return LocalFileStorage(
+        settings.upload_dir, f"/static/{settings.upload_subdir}", settings.max_upload_mb * 1024 * 1024
+    )
+
+
+def get_admin_catalog_service(
+    uow: AbstractUnitOfWork = Depends(get_uow), storage: FileStorage = Depends(get_file_storage)
+) -> AdminCatalogService:
+    return AdminCatalogService(uow, storage)
 
 
 def get_settings_service(uow: AbstractUnitOfWork = Depends(get_uow)) -> SettingsService:
