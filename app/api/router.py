@@ -3,8 +3,8 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from app.api.routers import admin_catalog, auth, bookings, catalog, users
+from app.api.routers import admin_catalog, admin_operations, auth, bookings, catalog, users
 
 api_router = APIRouter()
-for module in (auth, users, catalog, bookings, admin_catalog):
+for module in (auth, users, catalog, bookings, admin_catalog, admin_operations):
     api_router.include_router(module.router)

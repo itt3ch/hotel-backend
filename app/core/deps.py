@@ -18,6 +18,8 @@ from app.domain.exceptions import Forbidden, Unauthorized
 from app.models import User
 from app.repositories.unit_of_work import AbstractUnitOfWork, SqlAlchemyUnitOfWork
 from app.services.admin_catalog_service import AdminCatalogService
+from app.services.admin_user_service import AdminUserService
+from app.services.audit_service import AuditService
 from app.services.auth_service import AuthService, ProfileService
 from app.services.bonus_service import BonusService
 from app.services.booking_facade import BookingFacade
@@ -82,6 +84,16 @@ def get_admin_catalog_service(
     uow: AbstractUnitOfWork = Depends(get_uow), storage: FileStorage = Depends(get_file_storage)
 ) -> AdminCatalogService:
     return AdminCatalogService(uow, storage)
+
+
+def get_admin_user_service(
+    uow: AbstractUnitOfWork = Depends(get_uow), bonuses: BonusService = Depends(get_bonus_service)
+) -> AdminUserService:
+    return AdminUserService(uow, bonuses)
+
+
+def get_audit_service(uow: AbstractUnitOfWork = Depends(get_uow)) -> AuditService:
+    return AuditService(uow)
 
 
 def get_settings_service(uow: AbstractUnitOfWork = Depends(get_uow)) -> SettingsService:
