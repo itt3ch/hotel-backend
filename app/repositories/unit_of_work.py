@@ -10,8 +10,10 @@ from abc import ABC, abstractmethod
 
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.domain.reports.data import ReportDataSource
 from app.repositories import interfaces as ports
 from app.repositories import sqlalchemy as sa
+from app.repositories.report_repository import SqlAlchemyReportDataSource
 
 
 class AbstractUnitOfWork(ABC):
@@ -24,6 +26,7 @@ class AbstractUnitOfWork(ABC):
     bonus_transactions: ports.BonusTransactionRepository
     audit_log: ports.AuditLogRepository
     settings: ports.SettingsRepository
+    reports: ReportDataSource
 
     def __enter__(self) -> "AbstractUnitOfWork":
         return self
@@ -61,6 +64,7 @@ class SqlAlchemyUnitOfWork(AbstractUnitOfWork):
         self.bonus_transactions = sa.SqlAlchemyBonusTransactionRepository(self.session)
         self.audit_log = sa.SqlAlchemyAuditLogRepository(self.session)
         self.settings = sa.SqlAlchemySettingsRepository(self.session)
+        self.reports = SqlAlchemyReportDataSource(self.session)
         return self
 
     def __exit__(self, exc_type, exc, tb) -> None:

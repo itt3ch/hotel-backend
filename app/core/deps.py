@@ -15,6 +15,7 @@ from app.core.clock import Clock, SystemClock
 from app.core.config import Settings
 from app.core.security import PasswordHasher, TokenService
 from app.domain.exceptions import Forbidden, Unauthorized
+from app.domain.reports.factory import ReportFactory
 from app.models import User
 from app.repositories.unit_of_work import AbstractUnitOfWork, SqlAlchemyUnitOfWork
 from app.services.admin_catalog_service import AdminCatalogService
@@ -25,6 +26,7 @@ from app.services.bonus_service import BonusService
 from app.services.booking_facade import BookingFacade
 from app.services.catalog_service import CatalogService
 from app.services.observers import build_event_publisher
+from app.services.report_service import DashboardService, ReportService
 from app.services.settings_service import SettingsService
 from app.services.storage import FileStorage, LocalFileStorage
 
@@ -94,6 +96,26 @@ def get_admin_user_service(
 
 def get_audit_service(uow: AbstractUnitOfWork = Depends(get_uow)) -> AuditService:
     return AuditService(uow)
+
+
+def get_report_factory() -> ReportFactory:
+    return ReportFactory()
+
+
+def get_report_service(
+    uow: AbstractUnitOfWork = Depends(get_uow),
+    factory: ReportFactory = Depends(get_report_factory),
+    clock: Clock = Depends(get_clock),
+) -> ReportService:
+    return ReportService(uow.reports, factory, clock)
+
+
+def get_dashboard_service(
+    uow: AbstractUnitOfWork = Depends(get_uow),
+    reports: ReportService = Depends(get_report_service),
+    clock: Clock = Depends(get_clock),
+) -> DashboardService:
+    return DashboardService(uow, reports, clock)
 
 
 def get_settings_service(uow: AbstractUnitOfWork = Depends(get_uow)) -> SettingsService:
