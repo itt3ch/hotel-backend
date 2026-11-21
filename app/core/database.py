@@ -25,7 +25,7 @@ class Database:
                 kwargs["poolclass"] = StaticPool
         self.engine: Engine = create_engine(url, **kwargs)
         if url.startswith("sqlite"):
-            event.listen(self.engine, "connect", _enable_sqlite_fk)
+            event.listen(self.engine, "connect", _configure_sqlite)
         self.session_factory: sessionmaker[Session] = sessionmaker(
             bind=self.engine, autoflush=False, expire_on_commit=False
         )
@@ -40,7 +40,14 @@ class Database:
         Base.metadata.drop_all(self.engine)
 
 
-def _enable_sqlite_fk(dbapi_connection, _record) -> None:  # pragma: no cover - driver hook
+def _unicode_lower(value):
+    return value.lower() if isinstance(value, str) else value
+
+
+def _configure_sqlite(dbapi_connection, _record) -> None:  # pragma: no cover - driver hook
+    # SQLite's built-in lower() is ASCII-only; override it so that case-insensitive
+    # search works for Cyrillic names ("коваленко" matches "Коваленко").
+    dbapi_connection.create_function("lower", 1, _unicode_lower, deterministic=True)
     cursor = dbapi_connection.cursor()
     cursor.execute("PRAGMA foreign_keys=ON")
     cursor.close()

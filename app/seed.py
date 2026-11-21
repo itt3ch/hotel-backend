@@ -220,8 +220,9 @@ def _plan_bookings(rng, today, clients, rooms, services) -> list[PlannedBooking]
             taken.setdefault(plan.room.id, []).append((plan.check_in, plan.check_out))
         lead = rng.randint(3, 30)
         plan.created_at = datetime.combine(plan.check_in - timedelta(days=lead), time(rng.randint(8, 22), rng.randint(0, 59)))
-        if plan.created_at.date() > today:
-            plan.created_at = datetime.combine(today - timedelta(days=rng.randint(0, 3)), time(rng.randint(8, 22), 0))
+        latest = min(datetime.combine(today, time(0, 0)), datetime.now()) - timedelta(hours=1)
+        if plan.created_at > latest:
+            plan.created_at = latest - timedelta(days=rng.randint(0, 3), hours=rng.randint(0, 12))
         plans.append(plan)
         return True
 
