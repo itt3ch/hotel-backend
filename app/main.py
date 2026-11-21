@@ -20,6 +20,11 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         database.create_all()
+        if settings.auto_seed:
+            from app.seed import is_empty, seed
+
+            if is_empty(database):
+                seed(database)
         yield
 
     app = FastAPI(title=settings.app_name, version="1.0.0", lifespan=lifespan)
