@@ -231,7 +231,7 @@ def _plan_bookings(rng, today, clients, rooms, services) -> list[PlannedBooking]
     add(PlannedBooking(main, by_number["202"], today - timedelta(days=2), 5, 2, BookingStatus.CHECKED_IN.value,
                        [(services[0], 1)], want_bonus=False))
     add(PlannedBooking(main, by_number["301"], today + timedelta(days=21), 4, 2, BookingStatus.CONFIRMED.value,
-                       [(services[3], 1), (services[5], 1)], want_bonus=True))
+                       [(services[3], 1), (services[5], 1)], want_bonus=False))
     add(PlannedBooking(clients[1], by_number["303"], today + timedelta(days=10), 7, 4, BookingStatus.PENDING.value,
                        [(services[1], 1)]))
     add(PlannedBooking(clients[2], by_number["201"], today + timedelta(days=4), 3, 2, BookingStatus.CONFIRMED.value,
@@ -242,8 +242,8 @@ def _plan_bookings(rng, today, clients, rooms, services) -> list[PlannedBooking]
     add(PlannedBooking(clients[5], by_number["203"], today + timedelta(days=14), 2, 2, BookingStatus.CANCELLED.value))
     add(PlannedBooking(clients[1], by_number["102"], today - timedelta(days=1), 3, 2, BookingStatus.CHECKED_IN.value))
 
-    # Current month activity (for occupancy & dashboard).
-    for i, client in enumerate(clients[:5]):
+    # Recent activity (for the occupancy report & dashboard).
+    for client in clients[:6] + clients[:4]:
         for _ in range(20):
             room = rng.choice(rooms)
             ci = today - timedelta(days=rng.randint(5, 28))
@@ -295,8 +295,8 @@ def _materialise(session, plans: list[PlannedBooking], policy: HotelPolicy, toda
                 plan.check_in, plan.check_out, plan.guests)
             for service, qty in plan.services:
                 builder.add_service(service, qty)
-            if plan.want_bonus and user.bonus_balance >= 100:
-                builder.pay_with_bonus(rng.randint(100, user.bonus_balance), user.bonus_balance)
+            if plan.want_bonus and user.bonus_balance >= 200:
+                builder.pay_with_bonus(rng.randint(100, user.bonus_balance // 2), user.bonus_balance)
             booking = builder.build()
             booking.status = plan.status
             booking.created_at = moment
