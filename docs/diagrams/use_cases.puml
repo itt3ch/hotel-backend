@@ -1,0 +1,143 @@
+@startuml use_cases
+' Діаграма варіантів використання — «Система управління готелем»
+left to right direction
+skinparam packageStyle rectangle
+skinparam actorStyle awesome
+skinparam usecase {
+  BackgroundColor #F8F9FA
+  BorderColor #555555
+}
+
+actor "Гість\n(незареєстрований)" as Guest
+actor "Клієнт" as Client
+actor "Адміністратор" as Admin
+actor "Система\n(доменні події)" as Sys <<system>>
+
+Client -|> Guest
+
+rectangle "Система управління готелем" {
+
+  ' ---- каталог та облік ----
+  usecase "UC1 Переглянути каталог номерів" as UC1
+  usecase "UC2 Фільтрувати та сортувати номери" as UC2
+  usecase "UC3 Переглянути номер\n(фото, опис, зайняті дати)" as UC3
+  usecase "UC4 Переглянути додаткові послуги" as UC4
+  usecase "UC5 Розрахувати вартість проживання" as UC5
+  usecase "UC6 Зареєструватися" as UC6
+  usecase "UC7 Увійти в систему" as UC7
+
+  ' ---- кабінет клієнта ----
+  usecase "UC10 Забронювати номер" as UC10
+  usecase "UC11 Перевірити коректність\nі доступність" as UC11
+  usecase "UC12 Додати додаткові послуги" as UC12
+  usecase "UC13 Оплатити частину бонусами" as UC13
+  usecase "UC14 Переглянути історію бронювань" as UC14
+  usecase "UC15 Скасувати бронювання" as UC15
+  usecase "UC16 Продовжити бронювання" as UC16
+  usecase "UC17 Переглянути бонусний рахунок" as UC17
+  usecase "UC18 Редагувати профіль" as UC18
+
+  ' ---- адміністрування ----
+  usecase "UC20 Керувати номерами" as UC20
+  usecase "UC21 Завантажити / видалити фото" as UC21
+  usecase "UC22 Керувати категоріями" as UC22
+  usecase "UC23 Керувати зручностями" as UC23
+  usecase "UC24 Керувати додатковими послугами" as UC24
+  usecase "UC25 Переглянути та шукати бронювання" as UC25
+  usecase "UC26 Змінити статус бронювання" as UC26
+  usecase "UC27 Підтвердити" as UC27
+  usecase "UC28 Заселити" as UC28
+  usecase "UC29 Завершити" as UC29
+  usecase "UC30 Скасувати" as UC30
+  usecase "UC31 Переглянути клієнтів" as UC31
+  usecase "UC32 Скоригувати бонусний баланс" as UC32
+  usecase "UC33 Змінити налаштування готелю" as UC33
+  usecase "UC34 Переглянути дашборд" as UC34
+  usecase "UC35 Сформувати звіт" as UC35
+  usecase "UC36 Звіт: завантаженість номерів" as UC36
+  usecase "UC37 Звіт: дохід по місяцях" as UC37
+  usecase "UC38 Звіт: популярність категорій" as UC38
+  usecase "UC39 Звіт: постійні клієнти" as UC39
+  usecase "UC44 Переглянути журнал аудиту" as UC44
+
+  ' ---- автоматичні реакції (Observer) ----
+  usecase "UC40 Списати бонуси за оплату" as UC40
+  usecase "UC41 Нарахувати бонуси\nза завершене бронювання" as UC41
+  usecase "UC42 Повернути бонуси при скасуванні" as UC42
+  usecase "UC43 Записати подію в журнал аудиту" as UC43
+}
+
+' ---- асоціації ----
+Guest --> UC1
+Guest --> UC3
+Guest --> UC4
+Guest --> UC5
+Guest --> UC6
+Guest --> UC7
+
+Client --> UC10
+Client --> UC14
+Client --> UC15
+Client --> UC16
+Client --> UC17
+Client --> UC18
+
+Admin --> UC7
+Admin --> UC20
+Admin --> UC22
+Admin --> UC23
+Admin --> UC24
+Admin --> UC25
+Admin --> UC26
+Admin --> UC16
+Admin --> UC31
+Admin --> UC32
+Admin --> UC33
+Admin --> UC34
+Admin --> UC35
+Admin --> UC44
+
+UC40 <-- Sys
+UC41 <-- Sys
+UC42 <-- Sys
+UC43 <-- Sys
+
+' ---- include / extend ----
+UC2 .> UC1 : <<extend>>
+UC10 .> UC11 : <<include>>
+UC10 .> UC5 : <<include>>
+UC12 .> UC10 : <<extend>>
+UC13 .> UC10 : <<extend>>
+UC16 .> UC11 : <<include>>
+UC16 .> UC5 : <<include>>
+UC21 .> UC20 : <<extend>>
+UC34 .> UC37 : <<include>>
+
+UC10 .> UC43 : <<include>>
+UC15 .> UC43 : <<include>>
+UC16 .> UC43 : <<include>>
+UC26 .> UC43 : <<include>>
+UC40 .> UC10 : <<extend>>
+UC40 .> UC16 : <<extend>>
+UC41 .> UC29 : <<extend>>
+UC42 .> UC15 : <<extend>>
+UC42 .> UC30 : <<extend>>
+
+' ---- узагальнення варіантів використання ----
+UC27 --|> UC26
+UC28 --|> UC26
+UC29 --|> UC26
+UC30 --|> UC26
+UC36 --|> UC35
+UC37 --|> UC35
+UC38 --|> UC35
+UC39 --|> UC35
+
+note right of Sys
+  Окремого таймера немає: дії «Системи»
+  виконують спостерігачі (Observer)
+  у відповідь на події BookingCreated,
+  BookingStatusChanged, BookingExtended.
+end note
+
+@enduml
