@@ -34,6 +34,8 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
+        # dev convenience: any local port (Vite may pick another one if 5173 is busy)
+        allow_origin_regex=r"http://(localhost|127\.0\.0\.1):\d+",
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
