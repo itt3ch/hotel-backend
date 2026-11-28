@@ -93,6 +93,21 @@ app/
 Factory Method, Template Method, Chain of Responsibility, Composite, Singleton, Facade),
 їх розташування та взаємодії — у [docs/PATTERNS.md](docs/PATTERNS.md).
 
+## Проєктна документація (UML)
+
+- [docs/USE_CASES.md](docs/USE_CASES.md) — аналіз предметної області, актори та
+  діаграма варіантів використання (Mermaid + PlantUML
+  [`docs/diagrams/use_cases.puml`](docs/diagrams/use_cases.puml)).
+- [docs/CLASS_DIAGRAM.md](docs/CLASS_DIAGRAM.md) — UML-діаграми класів: шари/пакети,
+  сутності БД, ціноутворення (Strategy + Decorator + Builder), бронювання (State, Chain of
+  Responsibility, Observer, Facade), звіти (Template Method + Factory Method), каталог
+  (Composite), репозиторії та Unit of Work, сервісний шар; діаграма станів бронювання та
+  діаграма послідовності «Створення бронювання». PlantUML-джерела:
+  [`docs/diagrams/class_diagram.puml`](docs/diagrams/class_diagram.puml),
+  [`docs/diagrams/domain_entities.puml`](docs/diagrams/domain_entities.puml).
+- [docs/PATTERNS.md](docs/PATTERNS.md) — опис шаблонів проєктування.
+- PNG-версії всіх Mermaid-діаграм — у [docs/diagrams/](docs/diagrams/).
+
 ## Бізнес-правила (коротко)
 
 - Ночей = `check_out − check_in` (≥ 1); дата заїзду не в минулому; гостей ≤ місткість.
