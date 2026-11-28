@@ -1,0 +1,202 @@
+@startuml domain_entities
+' Сутності предметної області (ORM-моделі app/models) — «Система управління готелем»
+hide circle
+skinparam classAttributeIconSize 0
+skinparam linetype ortho
+left to right direction
+
+abstract class Base <<DeclarativeBase>>
+
+class User {
+  +id : int
+  +email : str
+  +password_hash : str
+  +full_name : str
+  +phone : str [0..1]
+  +role : str
+  +bonus_balance : int
+  +created_at : datetime
+  --
+  +is_admin() : bool
+  +change_bonus_balance(delta : int) : void
+}
+
+class RoomCategory {
+  +id : int
+  +code : str
+  +name : str
+  +description : str
+}
+
+class Amenity {
+  +id : int
+  +name : str
+  +icon : str
+}
+
+class Room {
+  +id : int
+  +number : str
+  +title : str
+  +description : str
+  +category_id : int
+  +price_per_night : float
+  +capacity : int
+  +floor : int
+  +area : float
+  +is_active : bool
+  --
+  +amenity_ids() : set<int>
+  +main_photo_url() : str [0..1]
+}
+
+class RoomPhoto {
+  +id : int
+  +room_id : int
+  +url : str
+  +position : int
+}
+
+class Service {
+  +id : int
+  +name : str
+  +description : str
+  +category : str
+  +price : float
+  +pricing_type : str
+  +is_active : bool
+}
+
+class Booking {
+  +id : int
+  +user_id : int
+  +room_id : int
+  +check_in : date
+  +check_out : date
+  +guests : int
+  +status : str
+  +room_cost : float
+  +services_cost : float
+  +discount : float
+  +bonus_used : int
+  +total_price : float
+  +bonus_earned : int
+  +created_at : datetime
+  +updated_at : datetime
+  --
+  +nights() : int
+}
+
+class BookingService {
+  +id : int
+  +booking_id : int
+  +service_id : int
+  +name : str
+  +pricing_type : str
+  +quantity : int
+  +unit_price : float
+  +total : float
+}
+
+class BonusTransaction {
+  +id : int
+  +user_id : int
+  +booking_id : int [0..1]
+  +amount : int
+  +type : str
+  +description : str
+  +created_at : datetime
+}
+
+class HotelSettings {
+  +id : int
+  +bonus_earn_percent : float
+  +max_bonus_payment_percent : float
+  +long_stay_min_nights : int
+  +long_stay_discount_percent : float
+  +weekend_markup_percent : float
+  +free_cancellation_hours : int
+}
+
+class AuditLog {
+  +id : int
+  +event : str
+  +booking_id : int [0..1]
+  +actor_id : int [0..1]
+  +message : str
+  +created_at : datetime
+}
+
+class HotelPolicy <<ValueObject>> {
+  +bonus_earn_percent : float
+  +max_bonus_payment_percent : float
+  +long_stay_min_nights : int
+  +long_stay_discount_percent : float
+  +weekend_markup_percent : float
+  +free_cancellation_hours : int
+  --
+  {static} +from_object(obj) : HotelPolicy
+}
+
+enum UserRole {
+  CLIENT
+  ADMIN
+}
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  CHECKED_IN
+  COMPLETED
+  CANCELLED
+}
+enum ServiceCategory {
+  MEAL
+  TRANSFER
+  SPA
+  OTHER
+}
+enum PricingType {
+  PER_STAY
+  PER_NIGHT
+  PER_PERSON_NIGHT
+}
+enum BonusTransactionType {
+  EARN
+  SPEND
+  REFUND
+  ADJUST
+}
+
+Base <|-- User
+Base <|-- RoomCategory
+Base <|-- Amenity
+Base <|-- Room
+Base <|-- RoomPhoto
+Base <|-- Service
+Base <|-- Booking
+Base <|-- BookingService
+Base <|-- BonusTransaction
+Base <|-- HotelSettings
+Base <|-- AuditLog
+
+RoomCategory "1" -- "0..*" Room : category / rooms
+Room "0..*" -- "0..*" Amenity : room_amenities
+Room "1" *-- "0..*" RoomPhoto : photos
+User "1" -- "0..*" Booking : user / bookings
+Room "1" -- "0..*" Booking : room / bookings
+Booking "1" *-- "0..*" BookingService : services
+BookingService "0..*" --> "1" Service : service_id
+User "1" -- "0..*" BonusTransaction : bonus_transactions
+BonusTransaction "0..*" --> "0..1" Booking : booking_id
+AuditLog ..> Booking : booking_id (без FK)
+AuditLog ..> User : actor_id (без FK)
+HotelSettings ..> HotelPolicy : знімок
+
+User ..> UserRole
+Booking ..> BookingStatus
+Service ..> ServiceCategory
+Service ..> PricingType
+BookingService ..> PricingType
+BonusTransaction ..> BonusTransactionType
+
+@enduml

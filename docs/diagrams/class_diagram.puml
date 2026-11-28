@@ -1,0 +1,845 @@
+@startuml class_diagram
+' Повна UML-діаграма класів бекенду «Система управління готелем»
+' (без Pydantic-схем і FastAPI-роутерів). Стереотипи позначають ролі GoF-шаблонів.
+hide empty members
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+skinparam linetype ortho
+set separator none
+
+' =====================================================================
+package "app.models (ORM)" as models {
+  class User {
+    +id : int
+    +email : str
+    +password_hash : str
+    +full_name : str
+    +phone : str
+    +role : str
+    +bonus_balance : int
+    +created_at : datetime
+    +is_admin() : bool
+    +change_bonus_balance(delta : int)
+  }
+  class RoomCategory {
+    +id : int
+    +code : str
+    +name : str
+    +description : str
+  }
+  class Amenity {
+    +id : int
+    +name : str
+    +icon : str
+  }
+  class Room {
+    +id : int
+    +number : str
+    +title : str
+    +description : str
+    +category_id : int
+    +price_per_night : float
+    +capacity : int
+    +floor : int
+    +area : float
+    +is_active : bool
+    +amenity_ids() : set<int>
+    +main_photo_url() : str
+  }
+  class RoomPhoto {
+    +id : int
+    +room_id : int
+    +url : str
+    +position : int
+  }
+  class Service {
+    +id : int
+    +name : str
+    +description : str
+    +category : str
+    +price : float
+    +pricing_type : str
+    +is_active : bool
+  }
+  class Booking {
+    +id : int
+    +user_id : int
+    +room_id : int
+    +check_in : date
+    +check_out : date
+    +guests : int
+    +status : str
+    +room_cost : float
+    +services_cost : float
+    +discount : float
+    +bonus_used : int
+    +total_price : float
+    +bonus_earned : int
+    +created_at : datetime
+    +updated_at : datetime
+    +nights() : int
+  }
+  class BookingService {
+    +id : int
+    +booking_id : int
+    +service_id : int
+    +name : str
+    +pricing_type : str
+    +quantity : int
+    +unit_price : float
+    +total : float
+  }
+  class BonusTransaction {
+    +id : int
+    +user_id : int
+    +booking_id : int
+    +amount : int
+    +type : str
+    +description : str
+    +created_at : datetime
+  }
+  class HotelSettings {
+    +id : int
+    +bonus_earn_percent : float
+    +max_bonus_payment_percent : float
+    +long_stay_min_nights : int
+    +long_stay_discount_percent : float
+    +weekend_markup_percent : float
+    +free_cancellation_hours : int
+  }
+  class AuditLog {
+    +id : int
+    +event : str
+    +booking_id : int
+    +actor_id : int
+    +message : str
+    +created_at : datetime
+  }
+}
+
+RoomCategory "1" -- "0..*" Room
+Room "0..*" -- "0..*" Amenity : room_amenities
+Room "1" *-- "0..*" RoomPhoto
+User "1" -- "0..*" Booking
+Room "1" -- "0..*" Booking
+Booking "1" *-- "0..*" BookingService
+BookingService "0..*" --> "1" Service
+User "1" -- "0..*" BonusTransaction
+BonusTransaction "0..*" --> "0..1" Booking
+
+' =====================================================================
+package "app.domain" as domain {
+
+  class HotelPolicy <<ValueObject>> {
+    +bonus_earn_percent : float
+    +max_bonus_payment_percent : float
+    +long_stay_min_nights : int
+    +long_stay_discount_percent : float
+    +weekend_markup_percent : float
+    +free_cancellation_hours : int
+    {static} +from_object(obj) : HotelPolicy
+  }
+
+  package "pricing" {
+    class PriceQuoteBuilder <<Builder>> {
+      +policy : HotelPolicy
+      +night_strategy : NightPricingStrategy
+      +service_registry : ServicePricingRegistry
+      +for_stay(check_in, check_out, guests) : PriceQuoteBuilder
+      +with_room_price(price_per_night) : PriceQuoteBuilder
+      +add_service(item) : PriceQuoteBuilder
+      +with_services(items) : PriceQuoteBuilder
+      +pay_with_bonus(requested, available) : PriceQuoteBuilder
+      +build_pipeline() : PriceComponent
+      +build() : PriceQuote
+    }
+    abstract class PriceComponent <<Component>> {
+      {abstract} +calculate(ctx : StayContext) : PriceQuote
+    }
+    class RoomCostComponent <<ConcreteComponent>> {
+      +night_strategy : NightPricingStrategy
+      +calculate(ctx) : PriceQuote
+    }
+    abstract class PriceDecorator <<Decorator>> {
+      +inner : PriceComponent
+      +calculate(ctx) : PriceQuote
+      {abstract} +apply(quote, ctx)
+    }
+    class ServicesDecorator <<ConcreteDecorator>> {
+      +items : list<ServiceItem>
+      +registry : ServicePricingRegistry
+      +apply(quote, ctx)
+    }
+    class LongStayDiscountDecorator <<ConcreteDecorator>> {
+      +min_nights : int
+      +percent : float
+      +apply(quote, ctx)
+    }
+    class BonusPaymentDecorator <<ConcreteDecorator>> {
+      +requested : int
+      +available : int
+      +max_percent : float
+      +max_payable(subtotal) : int
+      +apply(quote, ctx)
+    }
+    abstract class NightPricingStrategy <<Strategy>> {
+      {abstract} +price_night(base_price, night) : NightCharge
+    }
+    class BaseNightPricing <<ConcreteStrategy>>
+    class WeekendMarkupPricing <<ConcreteStrategy>> {
+      +markup_percent : float
+      +price_night(base_price, night) : NightCharge
+    }
+    abstract class ServicePricingStrategy <<Strategy>> {
+      +unit_label : str
+      {abstract} +cost(item, nights, guests) : float
+    }
+    class PerStayPricing <<ConcreteStrategy>>
+    class PerNightPricing <<ConcreteStrategy>>
+    class PerPersonNightPricing <<ConcreteStrategy>>
+    class ServicePricingRegistry {
+      +register(pricing_type, strategy)
+      +for_type(pricing_type) : ServicePricingStrategy
+    }
+    class StayContext <<ValueObject>> {
+      +check_in : date
+      +check_out : date
+      +guests : int
+      +price_per_night : float
+      +nights() : int
+    }
+    class PriceQuote <<Product>> {
+      +nights : int
+      +room_cost : float
+      +services_cost : float
+      +discount : float
+      +bonus_used : int
+      +bonus_to_earn : int
+      +lines : list<PriceLine>
+      +service_charges : list<ServiceCharge>
+      +subtotal() : float
+      +total() : float
+      +add_line(label, amount)
+      +as_dict() : dict
+    }
+    class PriceLine <<ValueObject>> {
+      +label : str
+      +amount : float
+    }
+    class ServiceItem <<ValueObject>> {
+      +service_id : int
+      +name : str
+      +unit_price : float
+      +pricing_type : str
+      +quantity : int
+    }
+    class ServiceCharge <<ValueObject>> {
+      +item : ServiceItem
+      +total : float
+    }
+    class NightCharge <<ValueObject>> {
+      +night : date
+      +base : float
+      +surcharge : float
+      +surcharge_label : str
+      +amount() : float
+    }
+  }
+
+  package "booking" {
+    class BookingStateMachine <<Context>> {
+      +booking
+      +state() : BookingState
+      +apply(action) : tuple
+      +ensure_can_extend()
+      +client_cancel_allowed(now, check_in_hour, free_cancellation_hours) : bool
+      +allowed_actions(for_admin, now, ...) : list<str>
+    }
+    abstract class BookingState <<State>> {
+      {static} +status : str
+      {static} +transitions : dict
+      {static} +can_extend : bool
+      {static} +client_can_cancel : bool
+      +can(action) : bool
+      +next_status(action) : str
+      +is_terminal() : bool
+      +admin_actions() : list<str>
+    }
+    class PendingState <<ConcreteState>>
+    class ConfirmedState <<ConcreteState>>
+    class CheckedInState <<ConcreteState>>
+    class CompletedState <<ConcreteState>>
+    class CancelledState <<ConcreteState>>
+    class BookingAction {
+      {static} +CONFIRM
+      {static} +CHECK_IN
+      {static} +COMPLETE
+      {static} +CANCEL
+      {static} +EXTEND
+    }
+
+    abstract class BookingValidator <<Handler>> {
+      -_next : BookingValidator
+      +set_next(nxt) : BookingValidator
+      +validate(ctx)
+      {abstract} +check(ctx)
+    }
+    class DatesValidator <<ConcreteHandler>>
+    class ExtensionDatesValidator <<ConcreteHandler>>
+    class RoomActiveValidator <<ConcreteHandler>>
+    class CapacityValidator <<ConcreteHandler>>
+    class AvailabilityValidator <<ConcreteHandler>> {
+      +checker : AvailabilityChecker
+    }
+    class BonusValidator <<ConcreteHandler>>
+    class BookingValidationContext {
+      +room_id : int
+      +room_capacity : int
+      +room_is_active : bool
+      +check_in : date
+      +check_out : date
+      +guests : int
+      +today : date
+      +requested_bonus : int
+      +bonus_balance : int
+      +is_authenticated : bool
+      +exclude_booking_id : int
+      +previous_check_out : date
+      +max_nights : int
+      +approved_bonus : int
+      +availability_from() : date
+    }
+    interface AvailabilityChecker <<Protocol>> {
+      +has_overlap(room_id, check_in, check_out, exclude_booking_id) : bool
+    }
+  }
+
+  package "events" {
+    class EventPublisher <<Subject>> {
+      -_observers : dict
+      +subscribe(observer)
+      +unsubscribe(observer)
+      +publish(event)
+    }
+    abstract class EventObserver <<Observer>> {
+      {static} +listens_to : tuple
+      {abstract} +handle(event)
+    }
+    class DomainEvent <<Event>> {
+      +booking_id : int
+      +user_id : int
+      +actor_id : int
+      +occurred_at : datetime
+      +name() : str
+    }
+    class BookingCreated {
+      +room_number : str
+      +total_price : float
+      +bonus_used : int
+    }
+    class BookingStatusChanged {
+      +old_status : str
+      +new_status : str
+      +bonus_used : int
+      +bonus_earned : int
+    }
+    class BookingExtended {
+      +old_check_out : date
+      +new_check_out : date
+      +old_total : float
+      +new_total : float
+      +bonus_delta : int
+    }
+  }
+
+  package "catalog" {
+    abstract class RoomSpecification <<Component>> {
+      {abstract} +is_satisfied_by(room) : bool
+      +__and__(other) : AndSpecification
+      +__or__(other) : OrSpecification
+      +__invert__() : NotSpecification
+      +filter(rooms) : list
+    }
+    class AnyRoom <<Leaf>>
+    class ActiveRoom <<Leaf>>
+    class PriceRange <<Leaf>> {
+      +min_price : float
+      +max_price : float
+    }
+    class MinCapacity <<Leaf>> {
+      +guests : int
+    }
+    class InCategory <<Leaf>> {
+      +category_id : int
+    }
+    class HasAllAmenities <<Leaf>> {
+      +amenity_ids : set<int>
+    }
+    class AvailableRoom <<Leaf>> {
+      +busy_room_ids : set<int>
+    }
+    class AndSpecification <<Composite>> {
+      +children : list<RoomSpecification>
+      +add(spec) : AndSpecification
+    }
+    class OrSpecification <<Composite>> {
+      +children : list<RoomSpecification>
+    }
+    class NotSpecification <<Composite>> {
+      +inner : RoomSpecification
+    }
+    class RoomFilterBuilder <<Builder>> {
+      -_root : AndSpecification
+      +category(category_id) : RoomFilterBuilder
+      +price(min_price, max_price) : RoomFilterBuilder
+      +guests(guests) : RoomFilterBuilder
+      +amenities(amenity_ids) : RoomFilterBuilder
+      +available(check_in, check_out, busy_lookup) : RoomFilterBuilder
+      +build() : RoomSpecification
+    }
+    interface RoomLike <<Protocol>>
+  }
+
+  package "reports" {
+    abstract class BaseReport <<AbstractClass>> {
+      {static} +code : str
+      {static} +title : str
+      +source : ReportDataSource
+      +generate(params) : dict
+      +validate(params) : ReportParams
+      {abstract} +collect(params)
+      {abstract} +aggregate(data, params) : dict
+      +format(aggregated, params) : dict
+    }
+    class OccupancyReport <<ConcreteProduct>>
+    class RevenueReport <<ConcreteProduct>>
+    class CategoryPopularityReport <<ConcreteProduct>>
+    class RegularCustomersReport <<ConcreteProduct>>
+    class ReportFactory <<Creator>> {
+      -_registry : dict
+      +register(report_cls)
+      +available() : list<str>
+      +create(report_type, source) : BaseReport
+    }
+    interface ReportDataSource <<Protocol>> {
+      +rooms() : list<RoomRecord>
+      +categories() : list<str>
+      +bookings(statuses, date_from, date_to) : list<BookingRecord>
+      +customers() : list<CustomerRecord>
+    }
+    class ReportParams <<ValueObject>> {
+      +today : date
+      +date_from : date
+      +date_to : date
+      +year : int
+      +min_bookings : int
+    }
+    class RoomRecord <<ValueObject>>
+    class BookingRecord <<ValueObject>>
+    class CustomerRecord <<ValueObject>>
+  }
+}
+
+' ---- pricing relations
+PriceComponent <|-- RoomCostComponent
+PriceComponent <|-- PriceDecorator
+PriceDecorator <|-- ServicesDecorator
+PriceDecorator <|-- LongStayDiscountDecorator
+PriceDecorator <|-- BonusPaymentDecorator
+PriceDecorator o--> "1" PriceComponent : inner
+NightPricingStrategy <|-- BaseNightPricing
+NightPricingStrategy <|-- WeekendMarkupPricing
+ServicePricingStrategy <|-- PerStayPricing
+ServicePricingStrategy <|-- PerNightPricing
+ServicePricingStrategy <|-- PerPersonNightPricing
+RoomCostComponent --> NightPricingStrategy
+ServicesDecorator --> ServicePricingRegistry
+ServicePricingRegistry o--> "3..*" ServicePricingStrategy
+PriceQuoteBuilder --> HotelPolicy
+PriceQuoteBuilder ..> PriceComponent : creates
+PriceQuoteBuilder ..> PriceQuote
+PriceComponent ..> StayContext
+PriceQuote *-- "0..*" PriceLine
+PriceQuote *-- "0..*" ServiceCharge
+ServiceCharge --> ServiceItem
+NightPricingStrategy ..> NightCharge
+HotelSettings ..> HotelPolicy : snapshot
+
+' ---- booking relations
+BookingState <|-- PendingState
+BookingState <|-- ConfirmedState
+BookingState <|-- CheckedInState
+BookingState <|-- CompletedState
+BookingState <|-- CancelledState
+BookingStateMachine --> Booking : booking
+BookingStateMachine ..> BookingState
+BookingState ..> BookingAction
+
+BookingValidator <|-- DatesValidator
+BookingValidator <|-- ExtensionDatesValidator
+BookingValidator <|-- RoomActiveValidator
+BookingValidator <|-- CapacityValidator
+BookingValidator <|-- AvailabilityValidator
+BookingValidator <|-- BonusValidator
+BookingValidator o--> "0..1" BookingValidator : _next
+BookingValidator ..> BookingValidationContext
+AvailabilityValidator --> AvailabilityChecker
+
+' ---- events relations
+DomainEvent <|-- BookingCreated
+DomainEvent <|-- BookingStatusChanged
+DomainEvent <|-- BookingExtended
+EventPublisher o--> "0..*" EventObserver
+EventPublisher ..> DomainEvent
+
+' ---- catalog relations
+RoomSpecification <|-- AnyRoom
+RoomSpecification <|-- ActiveRoom
+RoomSpecification <|-- PriceRange
+RoomSpecification <|-- MinCapacity
+RoomSpecification <|-- InCategory
+RoomSpecification <|-- HasAllAmenities
+RoomSpecification <|-- AvailableRoom
+RoomSpecification <|-- AndSpecification
+RoomSpecification <|-- OrSpecification
+RoomSpecification <|-- NotSpecification
+AndSpecification o--> "0..*" RoomSpecification
+OrSpecification o--> "0..*" RoomSpecification
+NotSpecification o--> "1" RoomSpecification
+RoomFilterBuilder --> AndSpecification
+RoomSpecification ..> RoomLike
+RoomLike <|.. Room
+
+' ---- reports relations
+BaseReport <|-- OccupancyReport
+BaseReport <|-- RevenueReport
+BaseReport <|-- CategoryPopularityReport
+BaseReport <|-- RegularCustomersReport
+ReportFactory ..> BaseReport : create()
+BaseReport --> ReportDataSource
+BaseReport ..> ReportParams
+ReportDataSource ..> RoomRecord
+ReportDataSource ..> BookingRecord
+ReportDataSource ..> CustomerRecord
+
+' =====================================================================
+package "app.repositories" as repos {
+  abstract class "AbstractRepository<T>" as AbstractRepository {
+    {abstract} +get(entity_id) : T
+    {abstract} +list() : list<T>
+    {abstract} +add(entity) : T
+    {abstract} +delete(entity)
+  }
+  abstract class UserRepository {
+    +get_by_email(email) : User
+    +search(query) : list<User>
+    +count_clients() : int
+  }
+  abstract class CategoryRepository {
+    +get_by_code(code) : RoomCategory
+    +rooms_count(category_id) : int
+  }
+  abstract class AmenityRepository {
+    +get_many(ids) : list<Amenity>
+  }
+  abstract class RoomRepository {
+    +list_active() : list<Room>
+    +get_by_number(number) : Room
+    +get_photo(photo_id) : RoomPhoto
+    +delete_photo(photo)
+  }
+  abstract class ServiceRepository {
+    +list_active() : list<Service>
+    +get_many(ids) : list<Service>
+    +is_used(service_id) : bool
+  }
+  abstract class BookingRepository {
+    +has_overlap(room_id, check_in, check_out, exclude_booking_id) : bool
+    +busy_room_ids(check_in, check_out) : set<int>
+    +list_for_user(user_id) : list<Booking>
+    +search(status, date_from, date_to, text) : list<Booking>
+    +upcoming_for_room(room_id, today) : list<Booking>
+    +count_for_room(room_id) : int
+    +count_by_status(*statuses) : int
+    +user_stats() : dict
+  }
+  abstract class BonusTransactionRepository {
+    +list_for_user(user_id) : list<BonusTransaction>
+  }
+  abstract class AuditLogRepository {
+    +latest(limit) : list<AuditLog>
+  }
+  abstract class SettingsRepository {
+    +get() : HotelSettings
+  }
+  class "SqlAlchemyRepository<T>" as SqlAlchemyRepository <<Adapter>> {
+    +model : type
+    +session : Session
+  }
+  class SqlAlchemyUserRepository <<Adapter>>
+  class SqlAlchemyCategoryRepository <<Adapter>>
+  class SqlAlchemyAmenityRepository <<Adapter>>
+  class SqlAlchemyRoomRepository <<Adapter>>
+  class SqlAlchemyServiceRepository <<Adapter>>
+  class SqlAlchemyBookingRepository <<Adapter>>
+  class SqlAlchemyBonusTransactionRepository <<Adapter>>
+  class SqlAlchemyAuditLogRepository <<Adapter>>
+  class SqlAlchemySettingsRepository <<Adapter>>
+  class SqlAlchemyReportDataSource <<Adapter>> {
+    +session : Session
+  }
+  abstract class AbstractUnitOfWork <<UnitOfWork>> {
+    +users : UserRepository
+    +categories : CategoryRepository
+    +amenities : AmenityRepository
+    +rooms : RoomRepository
+    +services : ServiceRepository
+    +bookings : BookingRepository
+    +bonus_transactions : BonusTransactionRepository
+    +audit_log : AuditLogRepository
+    +settings : SettingsRepository
+    +reports : ReportDataSource
+    +__enter__() : AbstractUnitOfWork
+    +__exit__(exc_type, exc, tb)
+    {abstract} +commit()
+    {abstract} +rollback()
+    {abstract} +flush()
+    {abstract} +refresh(entity)
+  }
+  class SqlAlchemyUnitOfWork {
+    -_session_factory : sessionmaker
+    +session : Session
+  }
+}
+
+AbstractRepository <|-- UserRepository
+AbstractRepository <|-- CategoryRepository
+AbstractRepository <|-- AmenityRepository
+AbstractRepository <|-- RoomRepository
+AbstractRepository <|-- ServiceRepository
+AbstractRepository <|-- BookingRepository
+AbstractRepository <|-- BonusTransactionRepository
+AbstractRepository <|-- AuditLogRepository
+SqlAlchemyRepository <|-- SqlAlchemyUserRepository
+SqlAlchemyRepository <|-- SqlAlchemyCategoryRepository
+SqlAlchemyRepository <|-- SqlAlchemyAmenityRepository
+SqlAlchemyRepository <|-- SqlAlchemyRoomRepository
+SqlAlchemyRepository <|-- SqlAlchemyServiceRepository
+SqlAlchemyRepository <|-- SqlAlchemyBookingRepository
+SqlAlchemyRepository <|-- SqlAlchemyBonusTransactionRepository
+SqlAlchemyRepository <|-- SqlAlchemyAuditLogRepository
+UserRepository <|.. SqlAlchemyUserRepository
+CategoryRepository <|.. SqlAlchemyCategoryRepository
+AmenityRepository <|.. SqlAlchemyAmenityRepository
+RoomRepository <|.. SqlAlchemyRoomRepository
+ServiceRepository <|.. SqlAlchemyServiceRepository
+BookingRepository <|.. SqlAlchemyBookingRepository
+BonusTransactionRepository <|.. SqlAlchemyBonusTransactionRepository
+AuditLogRepository <|.. SqlAlchemyAuditLogRepository
+SettingsRepository <|-- SqlAlchemySettingsRepository
+ReportDataSource <|.. SqlAlchemyReportDataSource
+AvailabilityChecker <|.. BookingRepository
+AbstractUnitOfWork <|-- SqlAlchemyUnitOfWork
+AbstractUnitOfWork o--> UserRepository
+AbstractUnitOfWork o--> CategoryRepository
+AbstractUnitOfWork o--> AmenityRepository
+AbstractUnitOfWork o--> RoomRepository
+AbstractUnitOfWork o--> ServiceRepository
+AbstractUnitOfWork o--> BookingRepository
+AbstractUnitOfWork o--> BonusTransactionRepository
+AbstractUnitOfWork o--> AuditLogRepository
+AbstractUnitOfWork o--> SettingsRepository
+AbstractUnitOfWork o--> ReportDataSource
+
+' =====================================================================
+package "app.services" as services {
+  class BookingFacade <<Facade>> {
+    +uow : AbstractUnitOfWork
+    +publisher : EventPublisher
+    +clock : Clock
+    +check_in_hour : int
+    +quote(request, user) : PriceQuote
+    +get(booking_id, actor) : Booking
+    +list_for_user(user) : list<Booking>
+    +search(status, date_from, date_to, text) : list<Booking>
+    +create(request, user) : Booking
+    +cancel(booking_id, actor) : Booking
+    +admin_action(booking_id, action, admin) : Booking
+    +extend_quote(booking_id, new_check_out, actor) : PriceQuote
+    +extend(booking_id, new_check_out, actor) : Booking
+    +present(booking, admin_view) : BookingOut
+  }
+  class BookingBuilder <<Builder>> {
+    +policy : HotelPolicy
+    +service_registry : ServicePricingRegistry
+    +for_user(user) : BookingBuilder
+    +for_room(room) : BookingBuilder
+    +stay(check_in, check_out, guests) : BookingBuilder
+    +add_service(service, quantity) : BookingBuilder
+    +add_service_item(item) : BookingBuilder
+    +pay_with_bonus(requested, available) : BookingBuilder
+    +quote() : PriceQuote
+    +build() : Booking
+  }
+  class BonusSpendObserver <<ConcreteObserver>>
+  class BonusAccrualObserver <<ConcreteObserver>>
+  class BonusRefundObserver <<ConcreteObserver>>
+  class AuditLogObserver <<ConcreteObserver>> {
+    +uow : AbstractUnitOfWork
+    {static} +describe(event) : str
+  }
+  class BonusService {
+    +post(user_id, amount, tx_type, description, booking_id) : BonusTransaction
+    +earn(user_id, amount, booking_id, description)
+    +spend(user_id, amount, booking_id, description)
+    +refund(user_id, amount, booking_id, description)
+    +adjust(user_id, amount, description) : User
+    +history(user_id) : tuple
+  }
+  class AuthService {
+    +register(email, password, full_name, phone) : tuple
+    +login(email, password) : tuple
+    +user_from_token(token) : User
+  }
+  class ProfileService {
+    +update(user, full_name, phone) : User
+  }
+  class CatalogService {
+    +categories() : list<RoomCategory>
+    +amenities() : list<Amenity>
+    +active_services() : list<Service>
+    +search_rooms(params) : list<Room>
+    +get_room(room_id, include_inactive) : Room
+    +booked_dates(room_id) : list<Booking>
+  }
+  class AdminCatalogService {
+    +storage : FileStorage
+    +create_room(data) : Room
+    +update_room(room_id, data) : Room
+    +delete_room(room_id)
+    +add_photo_url(room_id, url) : RoomPhoto
+    +upload_photo(room_id, filename, content) : RoomPhoto
+    +delete_photo(photo_id)
+    +create_category / update_category / delete_category()
+    +create_amenity / update_amenity / delete_amenity()
+    +create_service / update_service / delete_service()
+  }
+  class AdminUserService {
+    +list_users(search) : list<AdminUserOut>
+    +adjust_bonus(user_id, amount, description) : User
+  }
+  class AuditService {
+    +latest(limit) : list<AuditLog>
+  }
+  class SettingsService {
+    +current() : HotelSettings
+    +policy() : HotelPolicy
+    +update(values) : HotelSettings
+  }
+  class ReportService {
+    +source : ReportDataSource
+    +factory : ReportFactory
+    +clock : Clock
+    +generate(report_type, **params) : dict
+  }
+  class DashboardService {
+    +summary() : dict
+  }
+  abstract class FileStorage {
+    {abstract} +save(filename, content) : str
+    {abstract} +delete(url)
+  }
+  class LocalFileStorage {
+    +directory : Path
+    +url_prefix : str
+    +max_bytes : int
+  }
+}
+
+EventObserver <|-- BonusSpendObserver
+EventObserver <|-- BonusAccrualObserver
+EventObserver <|-- BonusRefundObserver
+EventObserver <|-- AuditLogObserver
+BonusSpendObserver --> BonusService
+BonusAccrualObserver --> BonusService
+BonusRefundObserver --> BonusService
+AuditLogObserver ..> AuditLog : creates
+FileStorage <|-- LocalFileStorage
+
+BookingFacade --> AbstractUnitOfWork
+BookingFacade --> EventPublisher
+BookingFacade ..> BookingValidator : create_booking_chain()
+BookingFacade ..> BookingBuilder : creates
+BookingFacade ..> BookingStateMachine : creates
+BookingFacade ..> BookingCreated
+BookingFacade ..> BookingStatusChanged
+BookingFacade ..> BookingExtended
+BookingBuilder ..> PriceQuoteBuilder
+BookingBuilder ..> Booking : creates
+BookingBuilder ..> BookingService : creates
+
+BonusService --> AbstractUnitOfWork
+AuthService --> AbstractUnitOfWork
+ProfileService --> AbstractUnitOfWork
+CatalogService --> AbstractUnitOfWork
+CatalogService ..> RoomFilterBuilder
+AdminCatalogService --> AbstractUnitOfWork
+AdminCatalogService --> FileStorage
+AdminUserService --> BonusService
+AuditService --> AbstractUnitOfWork
+SettingsService --> AbstractUnitOfWork
+ReportService --> ReportFactory
+ReportService --> ReportDataSource
+DashboardService --> ReportService
+DashboardService --> AbstractUnitOfWork
+
+' =====================================================================
+package "app.core" as core {
+  class Settings <<Singleton>> {
+    +app_name : str
+    +database_url : str
+    +jwt_secret : str
+    +jwt_algorithm : str
+    +access_token_expire_minutes : int
+    +password_hash_iterations : int
+    +cors_origins : list<str>
+    +static_dir : Path
+    +max_upload_mb : int
+    +auto_seed : bool
+    +check_in_hour : int
+    +upload_dir() : Path
+  }
+  class Database {
+    +engine : Engine
+    +session_factory : sessionmaker
+    +create_all()
+    +drop_all()
+  }
+  class PasswordHasher {
+    +iterations : int
+    +hash(password) : str
+    +verify(password, encoded) : bool
+  }
+  class TokenService {
+    +secret : str
+    +algorithm : str
+    +expire_minutes : int
+    +create(user_id, role) : str
+    +decode_user_id(token) : int
+  }
+  interface Clock <<Protocol>> {
+    +today() : date
+    +now() : datetime
+  }
+  class SystemClock
+}
+
+Clock <|.. SystemClock
+AuthService --> PasswordHasher
+AuthService --> TokenService
+BookingFacade --> Clock
+CatalogService --> Clock
+ReportService --> Clock
+SqlAlchemyUnitOfWork ..> Database : session_factory
+
+@enduml
