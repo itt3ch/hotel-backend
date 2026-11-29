@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import random
+import sys
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 
@@ -336,6 +337,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Seed the hotel database with demo data")
     parser.add_argument("--reset", action="store_true", help="drop all tables before seeding")
     args = parser.parse_args()
+    # Windows-консоль може мати кодування cp125x — інакше українські повідомлення падають з UnicodeEncodeError.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     settings = get_settings()
     db = Database(settings.database_url)
     if args.reset:
